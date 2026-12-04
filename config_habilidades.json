@@ -1,0 +1,42 @@
+{
+  "skills": [
+    {
+      "tecla": "f1",
+      "recarga": 6.0
+    },
+    {
+      "tecla": "f2",
+      "recarga": 6.0
+    },
+    {
+      "tecla": "f3",
+      "recarga": 6.0
+    },
+    {
+      "tecla": "f4",
+      "recarga": 6.0
+    },
+    {
+      "tecla": "1",
+      "recarga": 6.0
+    }
+  ],
+  "pociones": [
+    {
+      "tecla": "alt2",
+      "condicion": "hp",
+      "valor": 50.0
+    },
+    {
+      "tecla": "alt3",
+      "condicion": "ds",
+      "valor": 50.0
+    }
+  ],
+  "nombres": [
+    "Mono"
+  ],
+  "telegram": true,
+  "solo_basico": true,
+  "tecla_basico": "1"
+}

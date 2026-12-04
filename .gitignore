@@ -1,0 +1,20 @@
+# Credenciales y configuración privada
+telegram_config.json
+.env
+.env.*
+# Entornos y caché de Python
+.venv_panel/
+.venv/
+__pycache__/
+*.py[cod]
+# Registros y capturas locales
+*.log
+registro_antimacro/
+antimacro_respuesta_correcta.png
+calibracion_barra.png
+calibracion_revision.png
+calibracion_barra.json
+diagnostico_enemigos.png
+prueba_antimacro_simulada.png
+# Configuración local del editor
+.vscode/
