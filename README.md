@@ -25,16 +25,17 @@ Proyecto Python para Digimon Masters Online (DMO), con interfaz gráfica, recono
 git clone https://github.com/killernauterops37/Bot_Dmo_v1.git
 cd Bot_Dmo_v1
 python -m venv .venv_panel
+.\.venv_panel\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-El archivo `requirements.txt` está pendiente de incorporación. Por ahora, es necesario instalar las dependencias del proyecto antes de ejecutarlo en un equipo nuevo.
+Las versiones de las dependencias están fijadas en `requirements.txt`. Se han comprobado en el entorno existente; la instalación desde cero todavía requiere validación.
 
 ## Ejecución
 
 Una vez instalado el entorno, abre `Iniciar_Bot.bat` o ejecuta:
 
 ```powershell
-.\.venv_panel\Scripts\python.exe control_bot.py
+.\.venv_panel\Scripts\python.exe arrancar_panel.py
 ```
 
 ## Estructura del proyecto
@@ -62,7 +63,7 @@ Las credenciales de Telegram, capturas locales, registros y entornos virtuales e
 - [x] Control de versiones y respaldo en GitHub.
 - [ ] Compatibilidad con distintas resoluciones.
 - [ ] Pruebas de estabilidad prolongadas.
-- [ ] Archivo `requirements.txt` e instalación reproducible.
+- [x] Archivo `requirements.txt` con versiones fijadas.
 - [ ] Mejoras en la documentación y registros persistentes.
 
 ## Autor
@@ -70,3 +71,22 @@ Las credenciales de Telegram, capturas locales, registros y entornos virtuales e
 Samuel — [killernauterops37](https://github.com/killernauterops37).
 
 Proyecto en desarrollo. La versión actual requiere pruebas adicionales de funcionamiento; no se garantiza compatibilidad con todas las configuraciones. Proyecto independiente, no afiliado oficialmente a DMO.
+
+
+## Mejoras del panel
+
+- Ventana ajustable con desplazamiento, pestanas y preferencias locales.
+- Perfiles independientes en `perfiles/`, copia anterior `.json.bak` al actualizar, importacion y exportacion JSON.
+- Validacion estructural de configuraciones importadas antes de aplicarlas.
+- Monitor de CPU y memoria (actualizacion cada tres segundos) y resumen historico del tiempo de apertura del panel.
+- Diagnostico local rotativo en `diagnostico.log`.
+- Iniciador con comprobacion de dependencias y bloqueo de instancias duplicadas.
+- Simulacion local independiente, sin emitir acciones al juego ni enviar notificaciones.
+
+## Pruebas locales
+
+```powershell
+.\.venv_panel\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+Las pruebas verifican utilidades locales; no sustituyen las pruebas visuales ni de estabilidad prolongada. Los perfiles, preferencias y sesiones locales no se versionan. El historial de sesiones cuenta el tiempo que permanece abierto el panel, no el tiempo de actividad en el juego.

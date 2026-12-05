@@ -1,4 +1,9 @@
 """Panel para iniciar y detener el bot sin usar la terminal."""
+import diagnostico_local
+import panel_local
+import recursos_panel
+from cierre_panel import Shutdown
+from tkinter import messagebox, filedialog
 import threading
 import time
 import tkinter as tk
@@ -46,6 +51,8 @@ def tipo_mensaje(mensaje):
 class Panel:
     def __init__(self, ventana):
         self.ventana = ventana
+        self._panel_inicio = time.monotonic()
+        self._panel_fecha = time.strftime("%Y-%m-%dT%H:%M:%S")
         self.detener = threading.Event()
         self.hilo = None
         self.cuenta = None
@@ -61,15 +68,21 @@ class Panel:
                           "valor": tk.StringVar(value=f"{p['valor']:g}")}
                          for p in config["pociones"]]
 
-        ventana.title("Bot DMO v1")
+        ventana.title("Bot DMO v1 - Panel")
         ventana.attributes("-topmost", True)
-        ventana.resizable(False, False)
+        ventana.resizable(True, True)
         ventana.option_add("*Font", FUENTE)
+        estilo = ttk.Style(ventana)
+        if "vista" in estilo.theme_names(): estilo.theme_use("vista")
+        estilo.configure("TNotebook.Tab", padding=(12, 5))
         self.estado = tk.StringVar(value="Detenido")
         self.tiempo_texto = tk.StringVar(value="Tiempo activo: 00:00:00")
         self.tiempo_acumulado = 0.0
         self.tiempo_inicio = None
         self.reiniciar_tiempo = True
+        self.monitor_recursos = recursos_panel.Monitor()
+        self.recursos_texto = tk.StringVar(value="CPU y RAM: esperando muestra")
+        self.picos_texto = tk.StringVar(value="")
 
         cabecera = tk.Frame(ventana)
         cabecera.pack(fill="x", padx=6, pady=(4, 2))
@@ -86,9 +99,28 @@ class Panel:
         self.etiqueta_estado.pack(fill="x", padx=6)
         tk.Label(ventana, textvariable=self.tiempo_texto, anchor="w", fg="#555").pack(fill="x", padx=6)
 
-        self.cuerpo = tk.Frame(ventana)
-        self.cuerpo.pack(fill="x")
-        fila_basico = tk.Frame(self.cuerpo)
+        self.area_config = tk.Frame(ventana)
+        self.area_config.pack(fill="both", expand=True)
+        self.lienzo_config = tk.Canvas(self.area_config, height=120, width=1,
+                                       highlightthickness=0, bg=ventana.cget("bg"))
+        barra_config = tk.Scrollbar(self.area_config, orient="vertical",
+                                    command=self.lienzo_config.yview)
+        barra_config.pack(side="right", fill="y")
+        self.lienzo_config.pack(side="left", fill="both", expand=True)
+        self.lienzo_config.configure(yscrollcommand=barra_config.set)
+        self.cuerpo = tk.Frame(self.lienzo_config)
+        self.item_config = self.lienzo_config.create_window((0, 0), window=self.cuerpo, anchor="nw")
+        self.cuerpo.bind("<Configure>", lambda e: self.lienzo_config.configure(
+            scrollregion=self.lienzo_config.bbox("all")))
+        self.lienzo_config.bind("<Configure>", lambda e: self.lienzo_config.itemconfigure(
+            self.item_config, width=e.width))
+        self.pestanas = ttk.Notebook(self.cuerpo)
+        self.pestanas.pack(fill="x", expand=True)
+        self.tab_config = tk.Frame(self.pestanas)
+        self.tab_servicios = tk.Frame(self.pestanas)
+        self.pestanas.add(self.tab_config, text="Configuracion")
+        self.pestanas.add(self.tab_servicios, text="Servicios")
+        fila_basico = tk.Frame(self.tab_config)
         fila_basico.pack(fill="x", padx=6, pady=(2, 0))
         self.solo_basico = tk.BooleanVar(value=config["solo_basico"])
         tk.Checkbutton(fila_basico, text="Solo golpe básico (sin skills) — tecla", variable=self.solo_basico,
@@ -97,17 +129,17 @@ class Panel:
                                          values=[habilidades.etiqueta(t) for t in habilidades.SKILLS_DISPONIBLES])
         self.tecla_basico.set(habilidades.etiqueta(config["tecla_basico"]))
         self.tecla_basico.pack(side="left", padx=(3, 0))
-        self.marco_skills = tk.LabelFrame(self.cuerpo, text="Skills (prioridad de arriba a abajo)", padx=3, pady=1)
+        self.marco_skills = tk.LabelFrame(self.tab_config, text="Skills (prioridad de arriba a abajo)", padx=3, pady=1)
         self.marco_skills.pack(fill="x", padx=6, pady=2)
-        self.marco_pociones = tk.LabelFrame(self.cuerpo, text="Pociones", padx=3, pady=1)
+        self.marco_pociones = tk.LabelFrame(self.tab_config, text="Pociones", padx=3, pady=1)
         self.marco_pociones.pack(fill="x", padx=6, pady=2)
-        fila_calibrar = tk.Frame(self.cuerpo)
+        fila_calibrar = tk.Frame(self.tab_servicios)
         fila_calibrar.pack(fill="x", padx=6, pady=(2, 2))
         self.calibrar_boton = tk.Button(fila_calibrar, text="Calibrar iconos", command=self.programar_calibracion)
         self.calibrar_boton.pack(side="left", padx=(0, 4))
         self.estado_calibracion = tk.Label(fila_calibrar, fg="gray")
         self.estado_calibracion.pack(side="left")
-        fila_telegram = tk.Frame(self.cuerpo)
+        fila_telegram = tk.Frame(self.tab_servicios)
         fila_telegram.pack(fill="x", padx=6, pady=(0, 2))
         self.avisar = tk.BooleanVar(value=config["telegram"] and alertas_telegram.configurado())
         self.vigilar = self.avisar.get()  # copia para el hilo de vigilancia
@@ -115,15 +147,15 @@ class Panel:
         tk.Checkbutton(fila_telegram, text="Avisar por Telegram (estado, ventanas, fallos)",
                        variable=self.avisar, padx=0).pack(side="left")
         tk.Button(fila_telegram, text="Probar", padx=4, pady=0, command=self.probar_telegram).pack(side="right")
-        fila_historial = tk.Frame(self.cuerpo)
+        fila_historial = tk.Frame(self.tab_servicios)
         fila_historial.pack(fill="x", padx=6, pady=(0, 2))
         tk.Button(fila_historial, text="Historial de antimacros", padx=4, pady=0,
                   command=self.ver_historial).pack(side="left")
         self.resumen_historial = tk.Label(fila_historial, fg="gray")
         self.resumen_historial.pack(side="left", padx=(4, 0))
 
-        marco_log = tk.LabelFrame(ventana, text="Registro", padx=2, pady=2)
-        marco_log.pack(fill="both", padx=6, pady=(2, 6))
+        marco_log = self.marco_log = tk.LabelFrame(ventana, text="Registro", padx=2, pady=2)
+        marco_log.pack(side="bottom", fill="both", expand=True, padx=6, pady=(2, 6), before=self.area_config)
         self.registro = tk.Text(marco_log, height=9, width=48, wrap="word", state="disabled",
                                 font=("Consolas", 8), bg="#000", fg="#ddd", relief="flat",
                                 selectbackground="#444", padx=3, pady=2)
@@ -133,6 +165,18 @@ class Panel:
         self.registro.config(yscrollcommand=barra.set)
         barra.pack(side="right", fill="y")
         self.registro.pack(side="left", fill="both", expand=True)
+        menu = tk.Menu(ventana)
+        archivo = tk.Menu(menu, tearoff=False)
+        archivo.add_command(label="Exportar configuracion", command=self.exportar_config)
+        archivo.add_command(label="Importar configuracion", command=self.importar_config)
+        archivo.add_separator()
+        archivo.add_command(label="Guardar perfil", command=self.guardar_perfil)
+        archivo.add_command(label="Cargar perfil", command=self.cargar_perfil)
+        menu.add_cascade(label="Configuracion", menu=archivo)
+        menu.add_command(label="Estadisticas", command=self.estadisticas)
+        menu.add_command(label="Simulacion", command=self.abrir_simulacion)
+        ventana.config(menu=menu)
+        self.menu_config = archivo
 
         self.redibujar()
         self.mostrar_calibracion()
@@ -153,6 +197,7 @@ class Panel:
             al_responder_bien=lambda: self.ventana.after(0, self.reanudar_tras_antimacro))
         self.vigilante.iniciar()
         self.actualizar_tiempo()
+        self.ventana.after(3000, self.actualizar_recursos)
         self.actualizar_resumen_historial()
         if not alertas_telegram.configurado():
             self.log("⚠ Telegram sin configurar: ejecuta configurar_telegram.py")
@@ -162,6 +207,10 @@ class Panel:
         else:
             self.log("Panel listo. Pulsa Iniciar y escribe el Digimon.")
         self.colocar()
+        try:
+            panel_local.restore_window(ventana)
+        except Exception as error:
+            diagnostico_local.fallo("window preferences", error)
         self.ventana.after(500, self.refrescar_indicadores)
         self.ventana.after(30000, self.latido)
 
@@ -170,21 +219,25 @@ class Panel:
     def colocar(self):
         self.ventana.update_idletasks()
         ancho = self.ventana.winfo_reqwidth()
-        alto = self.ventana.winfo_reqheight()
+        alto_minimo = self.ventana.winfo_reqheight()
+        alto_extra = max(0, self.cuerpo.winfo_reqheight() - 120) if self.area_config.winfo_manager() else 0
+        alto = max(alto_minimo, min(alto_minimo + alto_extra, self.ventana.winfo_screenheight() - 100))
         x = max(0, self.ventana.winfo_screenwidth() - ancho - 12)
         y = max(0, self.ventana.winfo_screenheight() - alto - 80)
-        self.ventana.geometry(f"+{x}+{y}")
+        self.ventana.minsize(ancho, alto_minimo)
+        self.ventana.geometry(f"{ancho}x{alto}+{x}+{y}")
 
     def plegar(self):
-        if self.cuerpo.winfo_ismapped():
-            self.cuerpo.pack_forget()
+        if self.area_config.winfo_manager():
+            self.area_config.pack_forget()
             self.plegar_boton.config(text="▾")
         else:
-            self.cuerpo.pack(fill="x", after=self.etiqueta_estado)
+            self.area_config.pack(fill="both", expand=True, after=self.marco_log)
             self.plegar_boton.config(text="▴")
         self.colocar()
 
     def log(self, mensaje):
+        diagnostico_local.logger.info("Panel event: %s", tipo_mensaje(mensaje) or "info")
         self.registro.config(state="normal")
         if mensaje == self.ultimo_log:
             # Mensaje repetido: se reescribe la última línea con un contador.
@@ -298,6 +351,97 @@ class Panel:
         self.dibujar_skills()
         self.dibujar_pociones()
         self.aplicar_modo()
+        self.ventana.update_idletasks()
+        self.lienzo_config.configure(width=self.cuerpo.winfo_reqwidth())
+        self.ventana.update_idletasks()
+        self.ventana.minsize(self.ventana.winfo_reqwidth(), self.ventana.winfo_reqheight())
+
+    def abrir_simulacion(self):
+        if not self.config_editable() or self.pausa_antimacro or self.motivo_pausa:
+            messagebox.showinfo("Simulacion", "Deten la actividad antes de abrir la simulacion.", parent=self.ventana)
+            return
+        from simulacion_local import SimulationWindow
+        SimulationWindow(self.ventana)
+
+    def config_editable(self):
+        return not (getattr(self, "_cerrando", False) or self.cuenta is not None or (self.hilo and self.hilo.is_alive()))
+
+    def aplicar_config_local(self, datos):
+        if not self.config_editable():
+            return
+        config = habilidades.normalizar(panel_local.validate_config(datos))
+        self.nombres = config["nombres"]
+        self.skills = [{"tecla": s["tecla"], "recarga": tk.StringVar(value=str(s["recarga"]))} for s in config["skills"]]
+        self.pociones = [{"tecla": p["tecla"], "condicion": tk.StringVar(value=habilidades.CONDICIONES[p["condicion"]]), "valor": tk.StringVar(value=str(p["valor"]))} for p in config["pociones"]]
+        self.solo_basico.set(config["solo_basico"])
+        self.tecla_basico.set(habilidades.etiqueta(config["tecla_basico"]))
+        self.avisar.set(config["telegram"] and alertas_telegram.configurado())
+        self.redibujar()
+        self.actualizar_botones(False)
+        self.log("Configuracion cargada; revisa los valores antes de guardar")
+
+    def exportar_config(self):
+        if not self.config_editable(): return
+        ruta = filedialog.asksaveasfilename(parent=self.ventana, defaultextension=".json", filetypes=[("JSON", "*.json")])
+        if ruta:
+            panel_local.write_json(ruta, self.leer_config())
+
+    def importar_config(self):
+        if not self.config_editable(): return
+        ruta = filedialog.askopenfilename(parent=self.ventana, filetypes=[("JSON", "*.json")])
+        if ruta:
+            datos = panel_local.read_json(ruta, None)
+            if not isinstance(datos, dict) or not isinstance(datos.get("skills"), list) or not isinstance(datos.get("pociones"), list) or not isinstance(datos.get("nombres"), list):
+                messagebox.showerror("Configuracion", "Archivo no valido", parent=self.ventana)
+                return
+            try: self.aplicar_config_local(datos)
+            except (TypeError, ValueError, AttributeError) as error:
+                messagebox.showerror("Configuracion", str(error), parent=self.ventana)
+
+    def guardar_perfil(self):
+        if not self.config_editable(): return
+        nombre = simpledialog.askstring("Perfil", "Nombre del perfil", parent=self.ventana)
+        if not nombre or not nombre.strip(): return
+        perfiles = panel_local.load_profiles()
+        if not isinstance(perfiles, dict): perfiles = {}
+        nombre = nombre.strip()
+        if nombre in perfiles and not messagebox.askyesno("Perfil", "Reemplazar perfil existente?", parent=self.ventana): return
+        panel_local.save_profile(nombre, self.leer_config())
+
+    def cargar_perfil(self):
+        if not self.config_editable(): return
+        perfiles = panel_local.load_profiles()
+        if not isinstance(perfiles, dict) or not perfiles:
+            messagebox.showinfo("Perfiles", "No hay perfiles guardados", parent=self.ventana); return
+        nombre = simpledialog.askstring("Perfil", "Perfiles disponibles: " + ", ".join(perfiles), parent=self.ventana)
+        if nombre in perfiles:
+            try: self.aplicar_config_local(perfiles[nombre])
+            except (TypeError, ValueError, AttributeError) as error:
+                messagebox.showerror("Perfil", str(error), parent=self.ventana)
+
+    def actualizar_recursos(self):
+        try:
+            cpu, ram, pico_cpu, pico_ram = self.monitor_recursos.sample()
+            self.recursos_texto.set(f"CPU: {cpu:.1f}% | RAM: {ram:.1f} MiB")
+            self.picos_texto.set(f"Picos: CPU {pico_cpu:.1f}% | RAM {pico_ram:.1f} MiB")
+        except OSError as error:
+            self.recursos_texto.set("Medicion no disponible")
+            diagnostico_local.fallo("resource measurement", error)
+        self.ventana.after(3000, self.actualizar_recursos)
+
+    def estadisticas(self):
+        actual = getattr(self, "ventana_recursos", None)
+        if actual is not None and actual.winfo_exists():
+            actual.lift(); return
+        actual = self.ventana_recursos = tk.Toplevel(self.ventana)
+        actual.title("Estadisticas del panel")
+        actual.transient(self.ventana)
+        for variable in (self.tiempo_texto, self.estado, self.recursos_texto, self.picos_texto):
+            tk.Label(actual, textvariable=variable, anchor="w", padx=12, pady=5).pack(fill="x")
+        tk.Label(actual, text="CPU respecto a todos los procesadores logicos. RAM del proceso.", wraplength=300).pack(padx=12, pady=6)
+        sesiones, segundos = panel_local.session_summary()
+        tk.Label(actual, text=f"Sesiones de panel cerradas: {sesiones} | Total: {segundos // 60} min").pack(padx=12)
+        tk.Button(actual, text="Cerrar", command=actual.destroy).pack(pady=8)
 
     def leer_config(self):
         por_condicion = {v: k for k, v in habilidades.CONDICIONES.items()}
@@ -406,6 +550,8 @@ class Panel:
             self.iniciar_bot(config, self.nombres, nueva_sesion=False)
 
     def actualizar_botones(self, activo):
+        if getattr(self, "_cerrando", False):
+            return
         self.iniciar.config(state="disabled" if activo else "normal")
         self.continuar.config(state="disabled" if activo or not self.nombres else "normal")
         self.pausar.config(state="normal" if activo else "disabled")
@@ -574,6 +720,7 @@ class Panel:
         try:
             mensaje = buscar_y_atacar(nombres, self.detener.is_set, informar, self.rotacion) or "Pausado"
         except Exception as error:
+            diagnostico_local.fallo("worker", error)
             mensaje = f"Error: {error}"
         self.ventana.after(0, self.terminado, mensaje)
 
@@ -642,6 +789,7 @@ class Panel:
                     alertas_telegram.enviar_alerta(mensaje)
                 self.ventana.after(0, self.log, "Aviso enviado a Telegram")
             except Exception as error:
+                diagnostico_local.fallo("notification", error)
                 self.ventana.after(0, self.log, f"Error: {error}")
 
         threading.Thread(target=enviar, daemon=True).start()
@@ -747,19 +895,52 @@ class Panel:
             self.pausar.config(state="disabled")
 
     def cerrar(self):
+        if getattr(self, "_cerrando", False):
+            return
+        self._cerrando = True
         self.pausa_manual = True
-        self.vigilante.detener()
         self.detener.set()
+        for boton in (self.iniciar, self.continuar, self.pausar):
+            boton.config(state="disabled")
+        self.bloquear_config(True)
         if self.cuenta is not None:
             self.ventana.after_cancel(self.cuenta)
             self.cuenta = None
-        if self.hilo and self.hilo.is_alive():
-            self.ventana.after(100, self.cerrar)
-        else:
+        try:
+            panel_local.save_window(self.ventana)
+        except OSError as error:
+            diagnostico_local.fallo("save preferences", error)
+        try:
+            self.vigilante.detener()
+        except Exception as error:
+            diagnostico_local.fallo("shutdown service", error)
+        self._cierre = Shutdown(
+            self.ventana.after,
+            lambda: bool(self.hilo and self.hilo.is_alive()),
+            self._finalizar_cierre,
+            lambda: self.estado.set("Cerrando: esperando la finalizacion del hilo..."),
+        )
+        self._cierre.start()
+
+    def _finalizar_cierre(self):
+        try:
+            panel_local.save_session(self._panel_fecha, time.monotonic() - self._panel_inicio)
+        except OSError as error:
+            diagnostico_local.fallo("save session", error)
+        finally:
             self.ventana.destroy()
 
 
 if __name__ == "__main__":
-    ventana = tk.Tk()
-    Panel(ventana)
-    ventana.mainloop()
+    diagnostico_local.configurar()
+    try:
+        ventana = tk.Tk()
+        panel = Panel(ventana)
+        def error_callback(tipo, error, traza):
+            diagnostico_local.fallo("Tk callback", error.with_traceback(traza))
+            panel.detener.set()
+        ventana.report_callback_exception = error_callback
+        ventana.mainloop()
+    except Exception as error:
+        diagnostico_local.fallo("startup/mainloop", error)
+        raise

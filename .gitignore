@@ -18,3 +18,25 @@ diagnostico_enemigos.png
 prueba_antimacro_simulada.png
 # Configuración local del editor
 .vscode/
+
+# Rotated diagnostic logs
+*.log.*
+
+preferencias_panel.json
+perfiles_locales.json
+
+perfiles/
+
+sesiones_panel.json
+
+# Imagenes y capturas privadas (cualquier carpeta)
+*.[pP][nN][gG]
+*.[jJ][pP][gG]
+*.[jJ][pP][eE][gG]
+*.[wW][eE][bB][pP]
+*.[gG][iI][fF]
+*.[bB][mM][pP]
+*.[sS][vV][gG]
+*.[tT][iI][fF]
+*.[tT][iI][fF][fF]
+*.[iI][cC][oO]
